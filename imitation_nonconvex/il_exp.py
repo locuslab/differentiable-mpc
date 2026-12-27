@@ -124,28 +124,24 @@ class IL_Exp:
         elif self.mode in ['empc', 'sysid']:
             self.true_q, self.true_p = self.env.true_dx.get_true_obj()
 
-            self.learn_q_logit = torch.zeros_like(self.true_q, requires_grad=True)
-            self.learn_p = torch.zeros_like(self.true_p, requires_grad=True)
+            self.learn_q_logit = torch.zeros_like(
+                self.true_q, device=self.device, requires_grad=True)
+            self.learn_p = torch.zeros_like(
+                self.true_p, device=self.device, requires_grad=True)
             # self.learn_q = (self.true_q/(1-self.true_q+1e-8)).log().clone().requires_grad_()
             # self.learn_p = self.true_p.clone().requires_grad_()
 
-            self.learn_q_logit = self.learn_q_logit.to(self.device)
-            self.learn_p = self.learn_p.to(self.device)
-
             if self.learn_dx:
                 if self.env_name == 'pendulum':
-                    self.env_params = torch.tensor(
-                        (15., 3., 0.5), requires_grad=True)
+                    self.env_params = torch.tensor((15., 3., 0.5))
                 elif self.env_name == 'cartpole':
-                    self.env_params = torch.tensor(
-                        (9.8, 3.0, 0.1, 1.0), requires_grad=True)
+                    self.env_params = torch.tensor((9.8, 3.0, 0.1, 1.0))
                 elif self.env_name == 'pendulum-complex':
                     # self.env_params = torch.tensor(
                     #     (15., 3., 0.5), requires_grad=True)
                     torch.manual_seed(self.seed)
                     self.env_params = torch.tensor((5., 1., 1.)) + \
                         torch.tensor((3., 1., 1.))*(torch.rand(3)-0.5)
-                    self.env_params.requires_grad_()
 
                     # n_hidden = 256
                     # self.extra_dx = NNDynamics(
@@ -155,6 +151,9 @@ class IL_Exp:
             else:
                 self.env_params = self.env.true_dx.params
             self.env_params = self.env_params.to(self.device)
+            if self.learn_dx:
+                # Enable gradients after the transfer so RMSprop gets a leaf.
+                self.env_params.requires_grad_()
         else:
             assert False
 
@@ -383,13 +382,11 @@ class IL_Exp:
                         true_params = self.env.true_dx.params[:3]
                     else:
                         true_params = self.env.true_dx.params
-                    print(
-                        np.array_str(
-                            torch.stack((self.env_params, true_params))
-                        .cpu().detach().numpy(), precision=2, suppress_small=True)
-                    )
-                    dx_f.write(','.join(map(str,
-                        self.env_params.cpu().detach().numpy().tolist())))
+                    learned_params = self.env_params.detach().cpu()
+                    print(np.array_str(
+                        torch.stack((learned_params, true_params.detach().cpu())).numpy(),
+                        precision=2, suppress_small=True))
+                    dx_f.write(','.join(map(str, learned_params.tolist())))
                     dx_f.write('\n')
                     dx_f.flush()
                 if self.learn_cost:
